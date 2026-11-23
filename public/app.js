@@ -1068,7 +1068,14 @@ function lvOpenEnd(L){
 function lvRoster(t,L,goalsById){const T=lvTeam(t);
   return el("div",{class:"lv-roster",style:`--tc:${T.c}`},el("h3",{text:T.name}),el("ul",{},...T.ids.map(id=>{const g=goalsById[id]||0;const p={id,...getP(id)};
     return el("li",{},posTag(p,true),el("span",{class:"n",text:dName(id)}),lvIsSub(t,id)?el("span",{class:"lv-sub",text:"reserva"}):null,g?el("span",{class:"lv-balls",text:g+(g>1?" gols":" gol")}):null)})))}
-function lvLastNight(box){const dr=el("section",{class:"dayres lv-night"});renderDayResults(dr,false);if(dr.childNodes.length)box.append(dr)}
+/* Resumo da última noite no Ao vivo. Some no dia do jogo (segunda) e quando já há sorteio novo publicado:
+   aí a tela mostra só os times da próxima pelada. O resumo da própria noite continua aparecendo depois dos jogos. */
+function lvLastNight(box){
+  const days=S.matches.map(m=>dayKey(m.at));if(!days.length)return;
+  const last=days.sort().pop(),today=dayKey(Date.now());
+  if(last!==today){const fresh=S.saved&&!drawUsed()&&!S.matches.some(m=>m.drawAt===S.saved.at);
+    if(fresh||new Date().getDay()===LV.WEEKDAY)return}
+  const dr=el("section",{class:"dayres lv-night"});renderDayResults(dr,false);if(dr.childNodes.length)box.append(dr)}
 function lvWaiting(box){
   const w=lvWindow(Date.now());const when=new Date(w.next);const has=!!S.saved&&!drawUsed();
   const cd=el("div",{class:"lv-cd",id:"lvCountdown"});
