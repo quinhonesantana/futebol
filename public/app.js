@@ -63,8 +63,10 @@ function normPhone(s){let d=String(s||"").replace(/\D/g,"");if(d.length>11&&d.st
 function fmtPhone(d){return d.length===11?`(${d.slice(0,2)}) ${d.slice(2,7)}-${d.slice(7)}`:`(${d.slice(0,2)}) ${d.slice(2,6)}-${d.slice(6)}`}
 
 /* ---------- quem é quem ---------- */
-function sortedPlayers(){return [...S.players.entries()].map(([id,p])=>({id,...p})).sort((a,b)=>a.name.localeCompare(b.name,"pt-BR"))}
-function myPid(){return S.uid&&S.players.has(S.uid)?S.uid:null}
+/* jogadores ativos; arquivados ficam fora das listas, do sorteio e da avaliação, mas guardam notas e histórico */
+const isArch=id=>!!S.players.get(id)?.archived;
+function sortedPlayers(){return [...S.players.entries()].filter(([,p])=>!p.archived).map(([id,p])=>({id,...p})).sort((a,b)=>a.name.localeCompare(b.name,"pt-BR"))}
+function myPid(){return S.uid&&S.players.has(S.uid)&&!S.players.get(S.uid).archived?S.uid:null}
 function uidOf(pid){return S.claims.has(pid)?pid:null}
 function others(){return sortedPlayers()}
 function isOrg(pid){const ph=S.phones.get(pid);if(S.isAdmin&&S.adminPhones&&ph)return S.adminPhones.has(e164(ph));return S.players.get(pid)?.role==="org"}
@@ -78,41 +80,44 @@ function profile(pid){
   if(S.visitor)return S.pub?.[pid]||EMPTY_PROFILE;
   const sums={},cnt={},sc={};let raters=0;const prim=posOf(S.players.get(pid));
   const add=s=>{let any=false;if(POS[s.sec]&&s.sec!==prim)sc[s.sec]=(sc[s.sec]||0)+1;for(const [k] of ATTRS){const v=+s[k];if(v>=1&&v<=5){sums[k]=(sums[k]||0)+v;cnt[k]=(cnt[k]||0)+1;any=true}}if(any)raters++};
-  for(const [uid,r] of S.ratings){if(uid===S.uid)continue;const s=r.scores[pid];if(s)add(s)}
+  for(const [uid,r] of S.ratings){if(uid===S.uid||isArch(uid))continue;const s=r.scores[pid];if(s)add(s)}
   if(S.uid&&S.mine[pid])add(S.mine[pid]);
+  /* jogador novo pode entrar com uma nota inicial (ex.: a média do grupo); ela vale como um voto até ele ter 3 avaliações */
+  const seed=+S.players.get(pid)?.seed;const seeded=seed>=1&&seed<=5&&raters<3;
+  if(seeded)for(const [k] of ATTRS){sums[k]=(sums[k]||0)+seed;cnt[k]=(cnt[k]||0)+1}
   const avg={};let tot=0,n=0;for(const [k] of ATTRS){avg[k]=cnt[k]?sums[k]/cnt[k]:null;if(avg[k]!=null){tot+=avg[k];n++}}
   const vs=Object.entries(sc).sort((a,b)=>b[1]-a[1]);const total=vs.reduce((q,x)=>q+x[1],0);
   const tie=vs.length>1&&vs[0][1]===vs[1][1];
-  return {avg,ovr:n?tot/n:null,raters,sec:{key:vs.length&&!tie?vs[0][0]:null,votes:vs.length?vs[0][1]:0,total,tie:tie?vs.map(x=>x[0]):null}};
+  return {avg,ovr:n?tot/n:null,raters,seeded,seed:seeded?seed:null,sec:{key:vs.length&&!tie?vs[0][0]:null,votes:vs.length?vs[0][1]:0,total,tie:tie?vs.map(x=>x[0]):null}};
 }
 
 /* ---------- abas ---------- */
 /* o app sempre abre na aba Ao vivo, para todo mundo */
 let tab="aovivo";
 /* avisa o Tag Manager de cada aba aberta, já que o app não troca de página */
-const TAB_NAMES={perfis:"jogadores",aovivo:"ao_vivo"};
+const TAB_NAMES={perfis:"jogadores",aovivo:"ao_vivo",trofeus:"sala_de_trofeus"};
 function track(name){try{(window.dataLayer=window.dataLayer||[]).push({event:"aba_aberta",aba:TAB_NAMES[name]||name,visitante:!myPid()})}catch(e){}}
 function setTab(t){if(t!==tab)status("");tab=t;ls("tab",t);track(t);render()}
 let vtab="aovivo";
 $("entrarBtn").addEventListener("click",()=>{vtab="entrar";track("entrar");render();window.scrollTo({top:0})});
 document.querySelectorAll("#tabs button").forEach(b=>b.addEventListener("click",()=>{if(!myPid()){vtab=b.dataset.tab;ls("vtab",vtab);track(vtab);render();window.scrollTo({top:0});return}setTab(b.dataset.tab)}));
-const VIEWS=["avaliar","perfis","sorteio","aovivo","resultados","grupo"];
+const VIEWS=["avaliar","perfis","sorteio","aovivo","resultados","trofeus","grupo"];
 function renderShell(){
   const me=myPid(),g=gated();
   $("tabs").hidden=!me;$("v-login").hidden=!!me;$("loginLogo").hidden=!!me;
   if(!me){
     /* visitante: abas Jogadores, Ao vivo e Resultados; Entrar fica no alto, à direita */
-    const vis=S.visitor;if(vis&&!["entrar","perfis","aovivo","resultados"].includes(vtab))vtab="aovivo";const cur=vis?vtab:"entrar";
+    const vis=S.visitor;if(vis&&!["entrar","perfis","aovivo","resultados","trofeus"].includes(vtab))vtab="aovivo";const cur=vis?vtab:"entrar";
     $("entrarBtn").hidden=!(vis&&cur!=="entrar");
     $("tabs").hidden=!vis;
-    for(const b of document.querySelectorAll("#tabs button")){const t=b.dataset.tab;b.hidden=!(t==="perfis"||t==="aovivo"||t==="resultados");b.disabled=false;b.title="";b.setAttribute("aria-selected",String(t===cur))}
+    for(const b of document.querySelectorAll("#tabs button")){const t=b.dataset.tab;b.hidden=!(t==="perfis"||t==="aovivo"||t==="resultados"||t==="trofeus");b.disabled=false;b.title="";b.setAttribute("aria-selected",String(t===cur))}
     $("v-login").hidden=cur!=="entrar";$("loginLogo").hidden=cur!=="entrar";
     for(const v of VIEWS)$("v-"+v).hidden=!(vis&&v===cur);
     $("visitorHead").hidden=!(vis&&cur!=="entrar");$("who").textContent="";return false}
-  $("visitorHead").hidden=true;$("tab-entrar").hidden=true;$("entrarBtn").hidden=true;for(const t of ["avaliar","perfis","sorteio","aovivo","resultados"])$("tab-"+t).hidden=false;
+  $("visitorHead").hidden=true;$("tab-entrar").hidden=true;$("entrarBtn").hidden=true;for(const t of ["avaliar","perfis","sorteio","aovivo","resultados","trofeus"])$("tab-"+t).hidden=false;
   $("tab-grupo").hidden=!S.isAdmin;
-  for(const t of ["perfis","sorteio","resultados"]){$("tab-"+t).disabled=g;$("tab-"+t).title=g?"Libera depois que você avaliar todo o grupo":""}
-  if((tab==="perfis"||tab==="sorteio"||tab==="resultados")&&g)tab="avaliar";
+  for(const t of ["perfis","sorteio","resultados","trofeus"]){$("tab-"+t).disabled=g;$("tab-"+t).title=g?"Libera depois que você avaliar todo o grupo":""}
+  if((tab==="perfis"||tab==="sorteio"||tab==="resultados"||tab==="trofeus")&&g)tab="avaliar";
   if(tab==="grupo"&&!S.isAdmin)tab="avaliar";
   document.querySelectorAll("#tabs button").forEach(b=>b.setAttribute("aria-selected",b.dataset.tab===tab));
   for(const v of VIEWS)$("v-"+v).hidden=v!==tab;
@@ -304,7 +309,7 @@ function renderCards(){
   for(const p of ps){const r=p.pr.raters;
     c.append(el("div",{class:"card"},
       el("div",{class:"top"},el("div",{class:"ovr"+(p.nt==null?" none":""),text:fmt(p.nt)}),
-        el("div",{class:"meta"},el("div",{class:"pname",text:p.name+(p.id===me?" (você)":"")}),el("div",{class:"row",style:"gap:6px;margin-top:3px"},posTag(p),isOrg(p.id)?orgChip():null,el("span",{class:"note",text:r?`${r} ${r===1?"avaliação":"avaliações"}`:"sem avaliações"})))),
+        el("div",{class:"meta"},el("div",{class:"pname",text:p.name+(p.id===me?" (você)":"")}),el("div",{class:"row",style:"gap:6px;margin-top:3px"},posTag(p),isOrg(p.id)?orgChip():null,el("span",{class:"note",text:(r?`${r} ${r===1?"avaliação":"avaliações"}`:"sem avaliações")+(p.pr.seeded?` · nota inicial ${fmt(p.pr.seed)}`:"")})))),
       secLine(p.pr.sec),p.pr.ovr!=null&&stats().get(p.id)?.j?el("div",{class:"adjline"},`Notas do grupo ${p.pr.ovr.toFixed(2).replace(".",",")} · desempenho nos jogos `,el("b",{class:adjOf(p.id)>0.005?"up":adjOf(p.id)<-0.005?"down":"",text:fmtAdj(adjOf(p.id))})):null,perfLine(p.id),
       ...ATTRS.map(([k,,code])=>statRow(k,code,p.pr.avg[k]))));
   }
@@ -324,7 +329,7 @@ function renderPick(){
   $("drawTools").hidden=!S.isAdmin;if(!S.isAdmin){renderResult();return}
   const box=$("pick");box.replaceChildren();const ps=sortedPlayers();
   if(!presentInit&&ps.length)ps.forEach(p=>present.add(p.id));
-  for(const id of [...present])if(!hasP(id))present.delete(id);
+  for(const id of [...present])if(!hasP(id)||isArch(id))present.delete(id);
   if(!ps.length)box.append(el("div",{class:"empty",style:"grid-column:1/-1"},el("strong",{text:"Ninguém para sortear"}),"O organizador cadastra os jogadores na aba Grupo."));
   for(const p of ps){
     const cb=el("input",{type:"checkbox",id:"pr-"+p.id});cb.checked=present.has(p.id);
@@ -560,13 +565,15 @@ $("addForm").addEventListener("submit",async e=>{
   if(!name){err.textContent="Digite o nome do jogador.";return}
   if(!d){err.textContent="Digite o celular com DDD, por exemplo (11) 98765-4321.";return}
   if(!POS[$("newPos").value]){err.textContent="Escolha a posição principal do jogador.";return}
-  if([...S.players.values()].some(p=>p.name.toLowerCase()===name.toLowerCase())){err.textContent=`"${name}" já está no grupo.`;return}
+  const same=[...S.players.values()].find(p=>p.name.toLowerCase()===name.toLowerCase());
+  if(same){err.textContent=same.archived?`"${name}" está arquivado. Reative na lista de arquivados, logo abaixo.`:`"${name}" já está no grupo.`;return}
+  const sv=$("newSeed").value;const seed=sv==="avg"?groupAvg():sv?+sv:null;
   $("addBtn").disabled=true;
   try{
-    const dupPid=[...S.phones.entries()].find(([,ph])=>ph===d)?.[0];if(dupPid){err.textContent=`Esse celular já é do ${S.players.get(dupPid)?.name||"outro jogador"}.`;return}
-    const ref=await S.db.collection("players").add({name,pos:$("newPos").value,createdAt:Date.now()});
+    const dupPid=[...S.phones.entries()].find(([,ph])=>ph===d)?.[0];if(dupPid){err.textContent=`Esse celular já é do ${S.players.get(dupPid)?.name||"outro jogador"}${isArch(dupPid)?" (arquivado). Reative na lista de arquivados":""}.`;return}
+    const ref=await S.db.collection("players").add({name,pos:$("newPos").value,createdAt:Date.now(),...(seed?{seed:Math.round(seed*100)/100}:{})});
     await S.db.collection("phoneIndex").doc(e164(d)).set({pid:ref.id});
-    $("newName").value="";$("newPhone").value="";$("newPos").value="";$("newName").focus();
+    $("newName").value="";$("newPhone").value="";$("newPos").value="";$("newSeed").value="avg";$("newName").focus();
   }catch(x){err.textContent=x.code==="permission-denied"?"Só organizadores podem cadastrar jogadores.":"Não deu para cadastrar agora. Tente de novo."}
   finally{$("addBtn").disabled=false}
 });
@@ -598,8 +605,24 @@ async function resetAllNotes(){
   S.mine={};S.savedMine={};S.dirty=false;S.obIdx=null;S.obDone=false;
   status(`Notas resetadas: ${n} ${n===1?"avaliação apagada":"avaliações apagadas"}. Cada jogador vai avaliar o grupo de novo no próximo acesso.`);
 }
+function groupAvg(){const xs=sortedPlayers().map(p=>profile(p.id)).filter(x=>x.raters>0&&x.ovr!=null).map(x=>x.ovr);return xs.length?xs.reduce((a,b)=>a+b,0)/xs.length:3}
+function renderArchived(){
+  const box=$("archBox");box.replaceChildren();
+  const ar=[...S.players.entries()].filter(([,p])=>p.archived).map(([id,p])=>({id,...p})).sort((a,b)=>a.name.localeCompare(b.name,"pt-BR"));
+  box.hidden=!ar.length;if(!ar.length)return;
+  box.append(el("summary",{text:`Jogadores arquivados (${ar.length})`}),el("p",{class:"note",style:"margin:6px 0 8px",text:"Ficam fora da avaliação, do sorteio e da aba Jogadores. As notas que deram e receberam ficam guardadas e voltam quando o jogador é reativado. Os jogos dele continuam nos resultados."}));
+  for(const p of ar){const ph=S.phones.get(p.id);
+    box.append(el("div",{class:"grow"},
+      el("div",{},el("div",{class:"pname"},p.name," ",posTag(p)),el("div",{class:"ph",text:`Arquivado em ${p.archivedAt?dateBR(p.archivedAt):"—"}${ph?" · "+fmtPhone(ph):""}`})),
+      el("span"),
+      el("div",{class:"acts"},
+        el("button",{class:"btn",type:"button",text:"Reativar",onclick:async ev=>{ev.currentTarget.disabled=true;try{await S.db.collection("players").doc(p.id).update({archived:false,archivedAt:null,restoredAt:Date.now()});status(`${p.name} voltou ao grupo com as notas de antes.`)}catch(e){status("Não deu para reativar agora.",true)}}}),
+        confirmBtn("Excluir de vez","Toque de novo: apaga "+p.name+" e as notas para sempre",async()=>{if(ph)await S.db.collection("phoneIndex").doc(e164(ph)).delete();await S.db.collection("ratings").doc(p.id).delete();await S.db.collection("players").doc(p.id).delete()}))));
+  }
+}
 function renderGrupo(){
-  renderNotesBox();
+  renderNotesBox();renderArchived();
+  {const o=$("newSeed").querySelector('option[value="avg"]');if(o)o.textContent=`Nota inicial: média do grupo (${fmt(groupAvg())})`}
   const g=$("gtable");g.replaceChildren();const ps=sortedPlayers();const total=ps.length;
   const st=groupStatus(ps);const cnt={todos:total,nao:0,aval:0,ok:0};for(const x of st.values())cnt[x.st]++;
   $("gbar").replaceChildren(...total?[el("i",{style:`width:${100*cnt.ok/total}%;background:var(--pitch)`,title:"Avaliaram todos"}),el("i",{style:`width:${100*cnt.aval/total}%;background:var(--vest)`,title:"Faltam avaliar"})]:[]);
@@ -630,7 +653,7 @@ function renderGrupo(){
         if(org){await S.db.collection("admins").doc(e164(ph)).delete();await S.db.collection("players").doc(p.id).update({role:"jogador"})}
         else{await S.db.collection("admins").doc(e164(ph)).set({nome:p.name,pid:p.id});await S.db.collection("players").doc(p.id).update({role:"org"})}},org?"mini danger":"mini"))}
     if(u&&u!==S.uid)acts.append(confirmBtn("Zerar notas","Toque de novo: apaga as notas que "+p.name+" deu",async()=>{await S.db.collection("ratings").doc(p.id).delete()}));
-    if(p.id!==myPid())acts.append(confirmBtn("Remover","Toque de novo para remover "+p.name,async()=>{if(ph)await S.db.collection("phoneIndex").doc(e164(ph)).delete();await S.db.collection("ratings").doc(p.id).delete();await S.db.collection("players").doc(p.id).delete()}));
+    if(p.id!==myPid())acts.append(confirmBtn("Arquivar","Toque de novo: "+p.name+" sai das listas (as notas ficam guardadas)",async()=>{await S.db.collection("players").doc(p.id).update({archived:true,archivedAt:Date.now()});status(`${p.name} foi arquivado. Para trazer de volta, use Reativar na lista de arquivados.`)}));
     g.append(el("div",{class:"grow"},
       el("div",{},el("div",{class:"pname"},p.name," ",posTag(p)),el("div",{class:"ph",text:ph?fmtPhone(ph):"celular não carregado"})),
       chip,acts));
@@ -931,6 +954,60 @@ function renderResultados(){
   }
 }
 
+/* ---------- sala de troféus ----------
+   Para cada mês com jogos: campeão (mais pontos na classificação do mês; desempate por vitórias, saldo e gols pró),
+   artilheiro (mais gols), líder de assistências e zagueiro menos vazado (menos gols sofridos por jogo, entre zagueiros que jogaram
+   pelo menos metade dos jogos do zagueiro que mais jogou no mês). O mês corrente aparece como "em andamento". */
+const TROPHY_ICON={
+  champ:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/></svg>',
+  ball:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7l4 3-1.5 4.5h-5L8 10z"/><path d="M12 3v4M16 10l4.5-1.5M14.5 14.5l2.5 4M9.5 14.5l-2.5 4M8 10L3.5 8.5"/></svg>',
+  assist:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 17c4-1 7-4 9-9"/><path d="M9 8h4v4"/><circle cx="17.5" cy="17.5" r="3.5"/></svg>',
+  shield:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg>'};
+function monthAwards(ms){
+  const st=stats(ms);const rows=[...st.entries()].filter(([,x])=>x.j>0).map(([id,x])=>({id,...x,name:S.players.get(id).name}));
+  if(!rows.length)return null;
+  /* desempate do campeão: vitórias, saldo, gols pró do time e, por fim, gols e assistências do próprio jogador */
+  const cmp=(a,b)=>b.pts-a.pts||b.v-a.v||(b.gp-b.gc)-(a.gp-a.gc)||b.gp-a.gp||b.g-a.g||b.a-a.a;
+  const byPts=[...rows].sort(cmp);const champ=byPts.filter(r=>!cmp(r,byPts[0]));
+  const maxG=Math.max(...rows.map(r=>r.g));const art=maxG>0?rows.filter(r=>r.g===maxG):[];
+  const maxA=Math.max(...rows.map(r=>r.a));const ast=maxA>0?rows.filter(r=>r.a===maxA):[];
+  const zs=rows.filter(r=>isZag(r.id));let zag=[];
+  if(zs.length){const need=Math.ceil(Math.max(...zs.map(r=>r.j))/2);const ok=zs.filter(r=>r.j>=need);
+    const zc=(a,b)=>a.gc/a.j-b.gc/b.j||b.cs-a.cs||b.j-a.j;ok.sort(zc);zag=ok.filter(r=>!zc(r,ok[0]))}
+  const names=xs=>joinNames(xs.map(r=>r.name).sort((a,b)=>a.localeCompare(b,"pt-BR")));
+  return {
+    champ:champ.length?{who:names(champ),n:champ.length,txt:`${champ[0].pts} ${champ[0].pts===1?"ponto":"pontos"} · ${champ[0].v}V ${champ[0].e}E ${champ[0].d}D · saldo ${(champ[0].gp-champ[0].gc>0?"+":"")+(champ[0].gp-champ[0].gc)}`,ids:champ.map(r=>r.id)}:null,
+    art:art.length?{who:names(art),n:art.length,txt:`${maxG} ${maxG===1?"gol":"gols"}${art.length===1?` em ${art[0].j} ${art[0].j===1?"jogo":"jogos"}`:" cada"}`,ids:art.map(r=>r.id)}:null,
+    ast:ast.length?{who:names(ast),n:ast.length,txt:`${maxA} ${maxA===1?"assistência":"assistências"}${ast.length===1?` em ${ast[0].j} ${ast[0].j===1?"jogo":"jogos"}`:" cada"}`,ids:ast.map(r=>r.id)}:null,
+    zag:zag.length?{who:names(zag),n:zag.length,txt:zag.length===1?`${zag[0].gc} ${zag[0].gc===1?"gol sofrido":"gols sofridos"} em ${zag[0].j} ${zag[0].j===1?"jogo":"jogos"}${zag[0].cs?` · ${zag[0].cs} ${zag[0].cs===1?"vitória":"vitórias"} sem sofrer gol`:""}`:`${fmt(zag[0].gc/zag[0].j)} gol sofrido por jogo`,ids:zag.map(r=>r.id)}:null,
+    games:ms.length,nights:new Set(ms.map(m=>dayKey(m.at))).size};
+}
+/* Um mês só entra na sala depois da última pelada dele: a última segunda do mês às 19:30 + 1h30 + 30 min,
+   ou antes disso se o ao vivo daquela noite já foi encerrado. */
+function lastMonday(k){const [y,m]=k.split("-").map(Number);const d=new Date(y,m,0,LV.H,LV.M,0,0);d.setDate(d.getDate()-((d.getDay()-LV.WEEKDAY+7)%7));return d.getTime()}
+function monthClosed(k){const s0=lastMonday(k),now=Date.now();if(now>=s0+(LV.SESSION+LV.CLOSE_AFTER)*1000)return true;
+  const L=S.live;return !!(L&&L.status==="done"&&L.closedAt&&L.closedAt>=s0&&now>=s0)}
+function renderTrofeus(){
+  const box=$("trophies");box.replaceChildren();
+  const now=monthKey(Date.now());const months=[...new Set(S.matches.map(m=>monthKey(m.at)))].sort().reverse();
+  const all=months.filter(monthClosed).map(k=>({k,aw:monthAwards(S.matches.filter(m=>monthKey(m.at)===k))})).filter(x=>x.aw);
+  if(!monthClosed(now)){const d=new Date(lastMonday(now));
+    box.append(el("div",{class:"tr-next"},el("b",{text:`Troféus de ${resMonthName(now)}`}),` saem depois da última pelada do mês, ${d.toLocaleDateString("pt-BR",{weekday:"long",day:"2-digit",month:"2-digit"})}.`))}
+  if(!all.length){box.append(el("div",{class:"empty"},el("strong",{text:"A sala ainda está vazia"}),"Os troféus de cada mês aparecem aqui depois da última pelada do mês."));return}
+  /* galeria: quem mais levantou taça */
+  const closed=all;
+  if(closed.length){const cnt=new Map();const add=(ids,kind)=>{for(const id of ids||[]){const c=cnt.get(id)||{champ:0,art:0,ast:0,zag:0};c[kind]++;cnt.set(id,c)}};
+    for(const x of closed){add(x.aw.champ?.ids,"champ");add(x.aw.art?.ids,"art");add(x.aw.ast?.ids,"ast");add(x.aw.zag?.ids,"zag")}
+    const list=[...cnt.entries()].map(([id,c])=>({id,...c,tot:c.champ+c.art+c.ast+c.zag,name:S.players.get(id)?.name||"?"})).sort((a,b)=>b.tot-a.tot||b.champ-a.champ||a.name.localeCompare(b.name,"pt-BR")).slice(0,6);
+    box.append(el("h3",{class:"tr-sub",text:"Maiores vencedores"}),el("div",{class:"tr-gal"},...list.map(r=>el("div",{class:"tr-galrow"},el("b",{text:r.name}),
+      el("span",{class:"tr-pills"},r.champ?el("span",{class:"tr-pill tr-champ",title:"Campeão do mês",text:`${r.champ}× campeão`}):null,r.art?el("span",{class:"tr-pill tr-art",title:"Artilheiro do mês",text:`${r.art}× artilheiro`}):null,r.ast?el("span",{class:"tr-pill tr-ast",title:"Líder de assistências do mês",text:`${r.ast}× garçom`}):null,r.zag?el("span",{class:"tr-pill tr-zag",title:"Zagueiro menos vazado",text:`${r.zag}× paredão`}):null)))))}
+  for(const x of all){const live=false;
+    const tile=(kind,label,a)=>{const t=el("div",{class:"tr-tile tr-"+kind},el("span",{class:"tr-ico"}),el("small",{text:label}),el("b",{text:a?a.who:"—"}),el("span",{class:"tr-txt",text:a?a.txt:({art:"nenhum gol ainda",ast:"nenhuma assistência ainda",zag:"nenhum zagueiro jogou"}[kind]||"")}));t.querySelector(".tr-ico").innerHTML=TROPHY_ICON[kind==="art"?"ball":kind==="zag"?"shield":kind==="ast"?"assist":"champ"];return t};
+    box.append(el("section",{class:"tr-month"+(live?" live":"")},
+      el("div",{class:"tr-head"},el("h3",{text:cap(resMonthName(x.k))}),
+        el("span",{class:"note",text:`${x.aw.nights} ${x.aw.nights===1?"noite":"noites"} · ${x.aw.games} ${x.aw.games===1?"jogo":"jogos"}`}),live?el("span",{class:"tr-live",text:"em andamento"}):null),
+      el("div",{class:"tr-tiles"},tile("champ",x.aw.champ?.n>1?"Campeões do mês":"Campeão do mês",x.aw.champ),tile("art",x.aw.art?.n>1?"Artilheiros":"Artilheiro",x.aw.art),tile("ast",x.aw.ast?.n>1?"Líderes de assistências":"Líder de assistências",x.aw.ast),tile("zag","Zagueiro menos vazado",x.aw.zag))))}
+}
 /* ---------- ao vivo ---------- */
 /* A partida ao vivo é um documento compartilhado (live/current) que todos os celulares escutam.
    Começar e encerrar usam transação, para dois toques ao mesmo tempo não criarem o mesmo jogo duas vezes.
@@ -1077,7 +1154,7 @@ function lvOpenEnd(L){
   const rule=el("div",{class:"lv-rule"});let chosen=null;const plan=lvPlan(L,ga,gb);
   const paint=()=>{if(L.fmt==="2"){rule.replaceChildren(el("b",{text:ga===gb?"Empate. ":`${ga>gb?A.name:B.name} venceu. `}),`${Math.round(Math.min(L.dur,lvElapsed(L))/60)} minutos de jogo.`);return}
     const out=plan.out??chosen;if(out==null){rule.replaceChildren(el("b",{text:plan.why}));save.disabled=true;return}
-    const stay=out===L.a?L.b:L.a;rule.replaceChildren(el("b",{text:plan.pick?`${TN(out,LAT())} sai (escolhido no empate). `:plan.why+" "}),`Próximo jogo: ${TN(stay,LAT())} x ${TEAMS[L.queue[0]][0]}.`);save.disabled=false};
+    const stay=out===L.a?L.b:L.a;rule.replaceChildren(el("b",{text:plan.pick?`${TN(out,LAT())} sai (escolhido no empate). `:plan.why+" "}),`Próximo jogo: ${TN(stay,LAT())} x ${TN(L.queue[0],LAT())}.`);save.disabled=false};
   const chooser=plan.pick?el("div",{class:"lv-chips",style:"justify-content:center;margin-top:10px"},...[L.a,L.b].map(t=>el("button",{type:"button",class:"lv-chip","aria-pressed":"false",text:`Sai o ${TN(t,LAT())}`,onclick:ev=>{chosen=t;for(const x of ev.currentTarget.parentElement.children)x.setAttribute("aria-pressed",String(x===ev.currentTarget));paint()}}))):null;
   save.addEventListener("click",async()=>{save.disabled=true;await lvEnd(gameNo,chosen);lvClose()});
   lvSheet("var(--vest)",el("h3",{text:L.fmt==="2"?"Encerrar pelada":"Encerrar partida"}),sum,rule,chooser,el("p",{class:"note",text:"O jogo vai para a aba Resultados com os gols e as assistências."}),
@@ -1143,7 +1220,7 @@ function renderAoVivo(){
     ctl.append(el("h2",{text:"Escolha quem começa"}));
     const grid=el("div",{class:"lv-pick"});
     for(let i=0;i<n;i++){const T=lvTeam(i);const on=pick.includes(i);grid.append(el("button",{type:"button",class:"lv-pickbtn",style:`--tc:${T.c}`,"aria-pressed":String(on),onclick:()=>{S.lvPick=on?pick.filter(x=>x!==i):[...pick,i].slice(-2);renderAoVivo()}},el("i"),T.name,el("small",{text:on?"Começa jogando":"Toque para escolher"})))}
-    ctl.append(grid,el("button",{class:"btn primary big",type:"button",style:"width:100%;margin-top:10px",disabled:pick.length!==2,text:pick.length===2?`Começar ${TEAMS[pick[0]][0]} x ${TEAMS[pick[1]][0]}`:"Escolha 2 times",onclick:()=>lvPickStart(pick[0],pick[1])}),
+    ctl.append(grid,el("button",{class:"btn primary big",type:"button",style:"width:100%;margin-top:10px",disabled:pick.length!==2,text:pick.length===2?`Começar ${TN(pick[0],LAT())} x ${TN(pick[1],LAT())}`:"Escolha 2 times",onclick:()=>lvPickStart(pick[0],pick[1])}),
       el("p",{class:"note",style:"margin:8px 0 0",text:"No 1º jogo o perdedor sai. Depois, sai sempre quem jogou 2 seguidas."}));
   }else{
     if(L.status==="running"){const A=lvTeam(L.a),B=lvTeam(L.b);
@@ -1236,7 +1313,7 @@ function confirmBtn(label,confirmLabel,fn,cls){
 }
 
 /* ---------- render ---------- */
-function render(){if(!renderShell()){renderLogin();if(S.visitor){if(vtab==="perfis")renderCards();else if(vtab==="resultados")renderResultados();else if(vtab==="aovivo")renderAoVivo()}return}if(tab==="avaliar")renderAvaliar();else if(tab==="perfis")renderCards();else if(tab==="resultados")renderResultados();else if(tab==="aovivo")renderAoVivo();else if(tab==="sorteio")renderPick();else renderGrupo()}
+function render(){if(!renderShell()){renderLogin();if(S.visitor){if(vtab==="perfis")renderCards();else if(vtab==="resultados")renderResultados();else if(vtab==="aovivo")renderAoVivo();else if(vtab==="trofeus")renderTrofeus()}return}if(tab==="avaliar")renderAvaliar();else if(tab==="perfis")renderCards();else if(tab==="resultados")renderResultados();else if(tab==="aovivo")renderAoVivo();else if(tab==="sorteio")renderPick();else if(tab==="trofeus")renderTrofeus();else renderGrupo()}
 
 /* ---------- início ---------- */
 let unsubs=[];
@@ -1258,7 +1335,7 @@ function startData(){
     S.claims=new Map(s.docs.map(d=>[d.id,d.id]));if(S.uid)S.claims.set(S.uid,S.uid);
     if(S.uid){S.savedMine=JSON.parse(JSON.stringify(S.ratings.get(S.uid)?.scores||{}));if(!S.dirty)S.mine=JSON.parse(JSON.stringify(S.savedMine))}ready("ratings");schedulePub()},fail));
   unsubs.push(S.db.doc("config/notes").onSnapshot(d=>{S.notes=d.exists?d.data():{locked:false};if(tab==="avaliar"&&!S.dirty)render();else if(tab==="grupo")renderNotesBox()},fail));
-  unsubs.push(S.db.collection("matches").onSnapshot(s=>{S.matches=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>b.at-a.at);syncArchive();if(tab==="resultados"||tab==="perfis"||tab==="aovivo"||tab==="sorteio")render()},fail));
+  unsubs.push(S.db.collection("matches").onSnapshot(s=>{S.matches=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>b.at-a.at);syncArchive();if(tab==="resultados"||tab==="perfis"||tab==="aovivo"||tab==="sorteio"||tab==="trofeus")render()},fail));
   unsubs.push(S.db.collection("drawHistory").onSnapshot(s=>{S.drawHist=s.docs.map(d=>d.data()).sort((a,b)=>b.at-a.at);S.histLoaded=true;syncArchive();if(tab==="resultados")render()},fail));
   unsubs.push(onSnapshot(doc(fs,"live","current"),d=>{S.live=d.exists()?d.data():null;lvAutoHome();if(tab==="aovivo")renderAoVivo()},fail));
   unsubs.push(S.db.doc("draws/latest").onSnapshot(d=>{applyDraw(d);lvAutoHome();syncArchive();if(tab==="sorteio")renderResult();else if(tab==="aovivo")renderAoVivo()},fail));
@@ -1307,7 +1384,8 @@ async function boot(){
     if(!cl.pid){if(S.isAdmin){startData();setStep("register")}else{await deleteDoc(claimRef());setStep("phone")}return}
     S.uid=cl.pid;S.claims.set(S.uid,S.uid);startData();
     const wait=setInterval(async()=>{if(!S.loaded)return;clearInterval(wait);
-      if(S.players.has(S.uid)){enterAs(S.uid);render()}
+      if(S.players.has(S.uid)&&!isArch(S.uid)){enterAs(S.uid);render()}
+      else if(isArch(S.uid)){await deleteDoc(claimRef()).catch(()=>{});resetState();$("logoutBtn").hidden=true;setStep("phone","Seu cadastro está arquivado. Fale com o organizador para voltar ao grupo.")}
       else{/* jogador removido do grupo */await deleteDoc(claimRef()).catch(()=>{});resetState();$("logoutBtn").hidden=true;setStep("phone","Seu cadastro não está mais no grupo. Fale com o organizador.")}},150);
   }catch(x){console.error(x);status("Não deu para abrir o app. Confira a internet e recarregue a página.",true)}
 }

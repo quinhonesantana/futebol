@@ -185,7 +185,7 @@ input[type=text],input[type=tel],select{font:inherit;color:var(--fg);background:
 .copybox{width:100%;min-height:140px;margin-top:10px;font:13px ui-monospace,monospace;color:var(--fg);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:8px}
 
 /* Grupo (organizador) */
-.addbox{display:grid;grid-template-columns:1.4fr 1fr auto auto;gap:8px;background:var(--chalk);border-radius:10px;padding:12px}
+.addbox{display:grid;grid-template-columns:1.4fr 1fr auto auto auto;gap:8px;background:var(--chalk);border-radius:10px;padding:12px}
 @media (max-width:560px){.addbox{grid-template-columns:1fr 1fr}.addbox input[type=text]{grid-column:1/-1}}
 .gtable{margin-top:12px;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--surface)}
 .grow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:10px 12px;border-top:1px solid var(--line);align-items:center}
@@ -391,6 +391,27 @@ body.lv-lock{overflow:hidden}
 .mstats div{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px;text-align:center}
 .mstats b{display:block;font:800 26px var(--display);font-variant-numeric:tabular-nums}.mstats span{color:var(--muted);font-size:13px}
 .lv-night{margin-top:18px}
+.tr-sub{font:800 18px var(--display);text-transform:uppercase;margin:18px 0 8px}
+.tr-gal{display:flex;flex-direction:column;gap:6px}
+.tr-galrow{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 14px}
+.tr-pills{display:flex;gap:6px;flex-wrap:wrap}
+.tr-pill{font-size:12px;font-weight:600;border-radius:999px;padding:3px 10px;background:var(--chalk)}
+.tr-pill.tr-champ{background:var(--vest);color:var(--vest-ink)}
+.tr-next{background:var(--chalk);border-radius:12px;padding:12px 14px;font-size:14px;margin-top:6px}
+.tr-month{margin-top:16px;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:14px}
+.tr-month.live{border-color:var(--vest)}
+.tr-head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.tr-head h3{margin:0;font:800 24px var(--display);text-transform:uppercase}
+.tr-live{font-size:12px;font-weight:700;background:var(--vest);color:var(--vest-ink);border-radius:999px;padding:2px 10px}
+.tr-tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.tr-tile{display:flex;flex-direction:column;gap:2px;border-radius:14px;padding:14px;background:var(--chalk);min-width:0}
+.tr-tile.tr-champ{background:var(--vest);color:var(--vest-ink)}
+.tr-tile .tr-ico{width:30px;height:30px;margin-bottom:6px;color:var(--pitch)}
+.tr-tile.tr-champ .tr-ico{color:var(--vest-ink)}
+.tr-tile small{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;opacity:.8}
+.tr-tile b{font:800 22px/1.1 var(--display);text-transform:uppercase;overflow-wrap:anywhere}
+.tr-tile .tr-txt{font-size:12px;opacity:.85}
+@media (max-width:640px){.tr-tiles{grid-template-columns:1fr}}
 .hcard{background:var(--surface);border:1px solid var(--line);border-radius:12px;margin-top:8px}
 .hcard summary{padding:12px 14px;cursor:pointer;list-style-position:inside}
 .hcard .hbody{padding:0 14px 14px}
@@ -435,6 +456,7 @@ button.btn.wa{background:#1f9d55;border-color:#1f9d55;color:#fff}
     <button role="tab" id="tab-sorteio" data-tab="sorteio">Sorteio</button>
     <button role="tab" id="tab-aovivo" data-tab="aovivo">Ao vivo</button>
     <button role="tab" id="tab-resultados" data-tab="resultados">Resultados</button>
+    <button role="tab" id="tab-trofeus" data-tab="trofeus">Troféus</button>
     <button role="tab" id="tab-grupo" data-tab="grupo" hidden>Grupo</button>
   </nav>
 </div></header>
@@ -491,6 +513,11 @@ button.btn.wa{background:#1f9d55;border-color:#1f9d55;color:#fff}
     <h2>Sorteios anteriores</h2>
     <div id="drawHist"></div>
   </section>
+  <section id="v-trofeus" hidden>
+    <h2>Sala de troféus</h2>
+    <p class="lead">Os destaques de cada mês. <b>Campeão</b>: quem somou mais pontos na classificação do mês (desempate por vitórias, saldo, gols pró e, depois, gols e assistências do próprio jogador). <b>Artilheiro</b>: quem fez mais gols. <b>Líder de assistências</b>: quem deu mais passes para gol. <b>Zagueiro menos vazado</b>: o zagueiro que sofreu menos gols por jogo, entre os que jogaram pelo menos metade dos jogos. Cada mês entra na sala depois da última pelada dele.</p>
+    <div id="trophies"></div>
+  </section>
   <section id="v-grupo" hidden>
     <h2>Jogadores do grupo</h2>
     <p class="lead">Cadastre cada jogador com nome, celular e posição principal. A posição secundária sai da votação do grupo na avaliação. Ele entra no app digitando o próprio celular e, no primeiro acesso, avalia todo o grupo antes de ver perfis e sorteio. O celular só aparece para organizadores.</p>
@@ -499,6 +526,7 @@ button.btn.wa{background:#1f9d55;border-color:#1f9d55;color:#fff}
       <input type="text" id="newName" placeholder="Nome" maxlength="40" aria-label="Nome do jogador">
       <input type="tel" id="newPhone" placeholder="(11) 98765-4321" inputmode="tel" maxlength="20" aria-label="Celular">
       <select id="newPos" aria-label="Posição"><option value="" disabled selected>Posição</option><option value="zag">Zagueiro</option><option value="mei">Meio</option><option value="ata">Atacante</option></select>
+      <select id="newSeed" aria-label="Nota inicial" title="Vale como um voto até o jogador ter 3 avaliações"><option value="avg" selected>Nota inicial: média do grupo</option><option value="">Sem nota inicial</option><option value="1">Nota inicial 1</option><option value="2">Nota inicial 2</option><option value="3">Nota inicial 3</option><option value="4">Nota inicial 4</option><option value="5">Nota inicial 5</option></select>
       <button class="btn primary" type="submit" id="addBtn">Adicionar</button>
     </form>
     <div class="err-text" id="addErr"></div>
@@ -506,6 +534,7 @@ button.btn.wa{background:#1f9d55;border-color:#1f9d55;color:#fff}
     <div class="summary" id="summary" role="group" aria-label="Filtrar jogadores"></div>
     <div class="gfoot"><span class="note" id="gnote"></span><button class="btn" type="button" id="copyMissing" hidden>Copiar nomes</button></div>
     <div class="gtable" id="gtable"></div>
+    <details class="import" id="archBox" hidden></details>
     <details class="import" id="importBox">
       <summary>Importar cadastro</summary>
       <p class="note">Traz jogadores, celulares e notas de um arquivo de cadastro (.json). Quem já tem o mesmo celular no grupo não é duplicado.</p>
