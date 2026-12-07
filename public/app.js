@@ -1073,7 +1073,27 @@ function lvGoals(L,side){return (L.events||[]).filter(e=>e.kind==="goal"&&e.team
 const lvMe=()=>myPid()||("v:"+(auth?.currentUser?.uid||"anon"));
 function lvMyName(){return S.players.get(myPid())?.name||"Alguém"}
 function lvToast(msg,action){const old=document.querySelector(".lv-toast");if(old)old.remove();const t=el("div",{class:"lv-toast",role:"status"},el("span",{text:msg}),action?el("button",{type:"button",class:"lv-toastbtn",text:action.label,onclick:()=>{t.remove();action.fn()}}):null);document.body.append(t);setTimeout(()=>t.remove(),action?6000:3400)}
-async function lvAwake(on){try{if(on&&!lvWake&&navigator.wakeLock)lvWake=await navigator.wakeLock.request("screen");if(!on&&lvWake){await lvWake.release();lvWake=null}}catch(e){lvWake=null}}
+/* Tela sempre acesa: enquanto a aba Ao vivo está aberta com a pelada no ar, o celular não apaga nem bloqueia
+   (Wake Lock do navegador). O sistema solta a trava quando o app vai para segundo plano; ao voltar, pedimos de novo. */
+const lvOnTab=()=>myPid()?tab==="aovivo":!!(S.visitor&&vtab==="aovivo");
+const lvWantAwake=()=>document.visibilityState==="visible"&&lvOnTab()&&!!S.saved&&lvOpen()&&lvState().status!=="done";
+let lvWakeBusy=false;
+async function lvKeepAwake(){
+  if(!("wakeLock" in navigator)){lvWakeBadge();return}
+  const want=lvWantAwake();
+  if(want&&!lvWake&&!lvWakeBusy){lvWakeBusy=true;
+    try{const w=await navigator.wakeLock.request("screen");w.addEventListener("release",()=>{if(lvWake===w)lvWake=null;lvWakeBadge()});
+      if(lvWantAwake())lvWake=w;else w.release()}catch(e){lvWake=null}finally{lvWakeBusy=false}}
+  else if(!want&&lvWake){const w=lvWake;lvWake=null;try{await w.release()}catch(e){}}
+  lvWakeBadge();
+}
+function lvWakeBadge(){const b=$("lvWakeBadge");if(!b)return;
+  if(!("wakeLock" in navigator)){b.hidden=false;b.className="lv-wake off";b.textContent="Este navegador não segura a tela acesa: deixe o bloqueio automático do celular em “Nunca” durante a pelada.";return}
+  b.hidden=!lvWake;b.className="lv-wake";b.textContent="Tela acesa enquanto o ao vivo estiver aberto"}
+document.addEventListener("visibilitychange",()=>lvKeepAwake());
+/* alguns celulares só liberam a trava depois de um toque na tela */
+document.addEventListener("click",()=>{if(!lvWake&&lvWantAwake())lvKeepAwake()},{capture:true});
+async function lvAwake(){lvKeepAwake()}
 /* regra do rodízio com 3 times */
 function lvPlan(L,ga,gb){
   if(L.fmt==="2"||!(L.queue||[]).length)return {out:null,why:L.fmt==="2"?"":"Só dois times: os dois continuam."};
@@ -1288,6 +1308,7 @@ function renderAoVivo(){
     ctl.append(el("p",{class:"note",style:"margin:8px 0 0",text:fmt==="2"?"Com 2 times o jogo vai direto até o fim da 1h30. As substituições não precisam ser marcadas.":"Qualquer jogador pode começar e encerrar a partida e marcar gols. O seu nome fica registrado."}));
   }
   if(S.isAdmin&&L.status!=="running")ctl.append(el("div",{class:"lv-closeday"},confirmBtn("Encerrar o ao vivo de hoje","Toque de novo: fecha a partida ao vivo para todos",lvCloseDay,"btn danger")));
+  box.append(el("p",{id:"lvWakeBadge",class:"lv-wake",hidden:true}));
   box.append(ctl);
   /* lances */
   const tl=el("ul",{class:"lv-tl"});const evs=[...(L.events||[])].reverse();
@@ -1315,6 +1336,7 @@ function renderAoVivo(){
 }
 function lvTick(){
   if(myPid()?tab!=="aovivo":!(S.visitor&&vtab==="aovivo"))return;
+  if(!lvWake&&!lvWakeBusy&&lvWantAwake())lvKeepAwake();else lvWakeBadge();
   const c=$("lvCountdown");if(c){const w=lvWindow(Date.now());if(lvOpen()){renderAoVivo();return}let t=Math.max(0,Math.floor((w.next-Date.now())/1000));
     c.replaceChildren(...[[Math.floor(t/86400),"dias"],[Math.floor(t%86400/3600),"horas"],[Math.floor(t%3600/60),"min"],[t%60,"seg"]].map(([n,l])=>el("div",{},el("b",{text:String(n).padStart(2,"0")}),el("span",{text:l}))));return}
   const L=lvState();const k=$("lvClock");
@@ -1369,7 +1391,7 @@ function confirmBtn(label,confirmLabel,fn,cls){
 }
 
 /* ---------- render ---------- */
-function render(){if(!renderShell()){renderLogin();if(S.visitor){if(vtab==="perfis")renderCards();else if(vtab==="resultados")renderResultados();else if(vtab==="aovivo")renderAoVivo();else if(vtab==="trofeus")renderTrofeus()}return}if(tab==="avaliar")renderAvaliar();else if(tab==="perfis")renderCards();else if(tab==="resultados")renderResultados();else if(tab==="aovivo")renderAoVivo();else if(tab==="sorteio")renderPick();else if(tab==="trofeus")renderTrofeus();else renderGrupo()}
+function render(){if(!renderShell()){renderLogin();if(S.visitor){if(vtab==="perfis")renderCards();else if(vtab==="resultados")renderResultados();else if(vtab==="aovivo")renderAoVivo();else if(vtab==="trofeus")renderTrofeus();lvKeepAwake()}return}if(tab==="avaliar")renderAvaliar();else if(tab==="perfis")renderCards();else if(tab==="resultados")renderResultados();else if(tab==="aovivo")renderAoVivo();else if(tab==="sorteio")renderPick();else if(tab==="trofeus")renderTrofeus();else renderGrupo();lvKeepAwake()}
 
 /* ---------- início ---------- */
 let unsubs=[];

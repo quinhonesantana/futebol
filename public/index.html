@@ -329,6 +329,9 @@ button.btn.lv-end{width:100%;margin-top:10px;background:var(--vest);border-color
 .lv-ownbtn{border-color:var(--bad)!important;background:color-mix(in srgb,var(--bad) 10%,var(--bg))!important;color:var(--bad)!important;flex-direction:column;align-items:flex-start!important;justify-content:center!important;gap:2px!important}
 .lv-ownbtn .nm{white-space:nowrap;font-weight:700}
 .lv-ownbtn .ps{color:var(--bad)!important}
+.lv-wake{margin:8px 2px 0;font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px}
+.lv-wake::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--ok);flex:none}
+.lv-wake.off::before{background:var(--vest)}
 .lv-evacts{display:flex;align-items:center;gap:6px;align-self:start}
 .lv-edit{height:32px;border-radius:16px;border:1px solid var(--line);background:var(--bg);color:var(--fg);font:600 13px var(--body);padding:0 12px;cursor:pointer}
 .lv-gx.ask{background:var(--bad);border-color:var(--bad);color:#fff;font-size:13px;font-weight:700}
